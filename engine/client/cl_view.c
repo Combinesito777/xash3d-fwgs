@@ -380,6 +380,58 @@ static void V_ApplyRefUnderwater( ref_viewpass_t *rvp )
 
 }
 
+static CVAR_DEFINE_AUTO( vr_stereo, "0", FCVAR_ARCHIVE, "render side-by-side stereo view for VR Box headsets" );
+static CVAR_DEFINE_AUTO( vr_ipd, "2.5", FCVAR_ARCHIVE, "distance between the eyes in game units (64 mm is about 2.5)" );
+static CVAR_DEFINE_AUTO( vr_fov, "90", FCVAR_ARCHIVE, "horizontal field of view of each eye in VR mode" );
+
+/*
+==================
+V_StereoInit
+
+==================
+*/
+void V_StereoInit( void )
+{
+	Cvar_RegisterVariable( &vr_stereo );
+	Cvar_RegisterVariable( &vr_ipd );
+	Cvar_RegisterVariable( &vr_fov );
+}
+
+/*
+==================
+V_RenderStereo
+
+render the same view twice, side by side, shifted by half of the
+eye distance to the left and right of the camera
+==================
+*/
+static void V_RenderStereo( const ref_viewpass_t *rvp )
+{
+	ref_viewpass_t eye = *rvp;
+	vec3_t right;
+	int half_width = rvp->viewport[2] / 2;
+	float shift = bound( 0.0f, vr_ipd.value, 10.0f ) * 0.5f;
+	int i;
+
+	AngleVectors( rvp->viewangles, NULL, right, NULL );
+
+	eye.viewport[2] = half_width;
+	eye.fov_x = bound( 40.0f, vr_fov.value, 130.0f );
+	eye.fov_y = V_CalcFov( &eye.fov_x, half_width, rvp->viewport[3] );
+
+	for( i = 0; i < 2; i++ )
+	{
+		float side = ( i == 0 ) ? -shift : shift;
+
+		eye.viewport[0] = rvp->viewport[0] + i * half_width;
+		VectorMA( rvp->vieworigin, side, right, eye.vieworigin );
+		GL_RenderFrame( &eye );
+	}
+
+	// put the camera back in the center for everything that runs later
+	VectorCopy( rvp->vieworigin, refState.vieworg );
+}
+
 /*
 ==================
 V_RenderView
@@ -422,7 +474,9 @@ void V_RenderView( void )
 			ref.dllFuncs.R_ClearScreen();
 		}
 
-		GL_RenderFrame( &rvp );
+		if( vr_stereo.value && !FBitSet( rvp.flags, RF_ONLY_CLIENTDRAW|RF_DRAW_CUBEMAP|RF_DRAW_OVERVIEW ))
+			V_RenderStereo( &rvp );
+		else GL_RenderFrame( &rvp );
 		S_UpdateFrame( &rvp );
 		viewnum++;
 

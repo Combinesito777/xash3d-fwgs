@@ -166,6 +166,7 @@ void V_Init( void )
 	Cvar_RegisterVariable( &v_brightness );
 	Cvar_RegisterVariable( &v_gamma );
 	Cvar_RegisterVariable( &v_direct );
+	V_StereoInit();
 
 	// force gamma init
 	SetBits( v_gamma.flags, FCVAR_CHANGED );
