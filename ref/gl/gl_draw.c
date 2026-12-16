@@ -121,6 +121,63 @@ void GL_UpdateTexture( int texnum, int cols, int rows, int width, int height, co
 
 /*
 ===============
+R_Setup2DViewport
+
+set the area of the screen where 2D graphics are drawn
+===============
+*/
+static void R_Setup2DViewport( void )
+{
+	matrix4x4 projection_matrix;
+
+	// the screen target is moved into place when it's presented
+	int x = GL_RenderTargetsActive() ? 0 : tr.offset_x;
+	int y = GL_RenderTargetsActive() ? 0 : tr.offset_y;
+
+	// set 2D virtual screen size
+	switch( tr.rotation )
+	{
+	case REF_ROTATE_CW:
+		pglViewport( x, y, gpGlobals->height, gpGlobals->width );
+		Matrix4x4_CreateOrtho( projection_matrix, 0, gpGlobals->height, gpGlobals->width, 0, -99999, 99999 );
+		Matrix4x4_ConcatRotate( projection_matrix, 90, 0, 0, 1 );
+		Matrix4x4_ConcatTranslate( projection_matrix, 0, -gpGlobals->height, 0 );
+		break;
+	case REF_ROTATE_CCW:
+		pglViewport( x, y, gpGlobals->height, gpGlobals->width );
+		Matrix4x4_CreateOrtho( projection_matrix, 0, gpGlobals->height, gpGlobals->width, 0, -99999, 99999 );
+		Matrix4x4_ConcatRotate( projection_matrix, -90, 0, 0, 1 );
+		Matrix4x4_ConcatTranslate( projection_matrix, -gpGlobals->width, 0, 0 );
+		break;
+	default:
+		if( gpGlobals->stereo2d[2] > 0 )
+		{
+			// side-by-side stereo: squeeze the whole 2D screen into a part of the picture
+			int sx = x + gpGlobals->stereo2d[0];
+			int sy = y + gpGlobals->stereo2d[1];
+
+			pglViewport( sx, sy, gpGlobals->stereo2d[2], gpGlobals->stereo2d[3] );
+			pglEnable( GL_SCISSOR_TEST );
+			pglScissor( sx, sy, gpGlobals->stereo2d[2], gpGlobals->stereo2d[3] );
+		}
+		else
+		{
+			pglViewport( x, y, gpGlobals->width, gpGlobals->height );
+			pglDisable( GL_SCISSOR_TEST );
+		}
+		Matrix4x4_CreateOrtho( projection_matrix, 0, gpGlobals->width, gpGlobals->height, 0, -99999, 99999 );
+		break;
+	}
+
+	pglMatrixMode( GL_PROJECTION );
+	GL_LoadMatrix( projection_matrix );
+	pglMatrixMode( GL_MODELVIEW );
+
+	memcpy( glState.stereo2d_applied, gpGlobals->stereo2d, sizeof( glState.stereo2d_applied ));
+}
+
+/*
+===============
 R_Set2DMode
 ===============
 */
@@ -129,39 +186,15 @@ void R_Set2DMode( qboolean enable )
 	if( enable )
 	{
 		if( glState.in2DMode )
-			return;
-
-		GL_BindScreenTarget();
-
-		matrix4x4 projection_matrix;
-
-		// the screen target is moved into place when it's presented
-		int x = GL_RenderTargetsActive() ? 0 : tr.offset_x;
-		int y = GL_RenderTargetsActive() ? 0 : tr.offset_y;
-
-		// set 2D virtual screen size
-		switch( tr.rotation )
 		{
-		case REF_ROTATE_CW:
-			pglViewport( x, y, gpGlobals->height, gpGlobals->width );
-			Matrix4x4_CreateOrtho( projection_matrix, 0, gpGlobals->height, gpGlobals->width, 0, -99999, 99999 );
-			Matrix4x4_ConcatRotate( projection_matrix, 90, 0, 0, 1 );
-			Matrix4x4_ConcatTranslate( projection_matrix, 0, -gpGlobals->height, 0 );
-			break;
-		case REF_ROTATE_CCW:
-			pglViewport( x, y, gpGlobals->height, gpGlobals->width );
-			Matrix4x4_CreateOrtho( projection_matrix, 0, gpGlobals->height, gpGlobals->width, 0, -99999, 99999 );
-			Matrix4x4_ConcatRotate( projection_matrix, -90, 0, 0, 1 );
-			Matrix4x4_ConcatTranslate( projection_matrix, -gpGlobals->width, 0, 0 );
-			break;
-		default:
-			pglViewport( x, y, gpGlobals->width, gpGlobals->height );
-			Matrix4x4_CreateOrtho( projection_matrix, 0, gpGlobals->width, gpGlobals->height, 0, -99999, 99999 );
-			break;
+			// already in 2D, only the drawing area might have changed
+			if( memcmp( glState.stereo2d_applied, gpGlobals->stereo2d, sizeof( glState.stereo2d_applied )))
+				R_Setup2DViewport();
+			return;
 		}
 
-		pglMatrixMode( GL_PROJECTION );
-		GL_LoadMatrix( projection_matrix );
+		GL_BindScreenTarget();
+		R_Setup2DViewport();
 
 		pglMatrixMode( GL_MODELVIEW );
 		matrix4x4 worldview_matrix;
@@ -188,6 +221,7 @@ void R_Set2DMode( qboolean enable )
 	else
 	{
 		GL_BindSceneTarget();
+		pglDisable( GL_SCISSOR_TEST );
 
 		pglDepthMask( GL_TRUE );
 		pglEnable( GL_DEPTH_TEST );

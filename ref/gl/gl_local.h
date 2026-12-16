@@ -684,6 +684,7 @@ typedef struct
 	qboolean		in2DMode;
 	qboolean		sceneTargetDrawn;
 	vec2_t		offset2D;
+	int		stereo2d_applied[4];
 
 	polyoffset_state_t polyoffset_state[2];
 	int num_polyoffsets;

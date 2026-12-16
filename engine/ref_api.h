@@ -186,6 +186,10 @@ typedef struct ref_globals_s
 	// scaling factor of physical window size compared to logical
 	float scale_x;
 	float scale_y;
+
+	// where 2D graphics are drawn on the physical screen: x, y, width, height.
+	// used for side-by-side stereo, a width of 0 means the whole screen
+	int stereo2d[4];
 } ref_globals_t;
 
 typedef struct ref_client_s

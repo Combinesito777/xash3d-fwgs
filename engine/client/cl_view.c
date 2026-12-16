@@ -383,6 +383,7 @@ static void V_ApplyRefUnderwater( ref_viewpass_t *rvp )
 static CVAR_DEFINE_AUTO( vr_stereo, "0", FCVAR_ARCHIVE, "render side-by-side stereo view for VR Box headsets" );
 static CVAR_DEFINE_AUTO( vr_ipd, "2.5", FCVAR_ARCHIVE, "distance between the eyes in game units (64 mm is about 2.5)" );
 static CVAR_DEFINE_AUTO( vr_fov, "90", FCVAR_ARCHIVE, "horizontal field of view of each eye in VR mode" );
+static CVAR_DEFINE_AUTO( vr_hud_scale, "0.8", FCVAR_ARCHIVE, "size of the HUD inside each eye in VR mode, from 0.3 to 1.0" );
 
 /*
 ==================
@@ -395,6 +396,36 @@ void V_StereoInit( void )
 	Cvar_RegisterVariable( &vr_stereo );
 	Cvar_RegisterVariable( &vr_ipd );
 	Cvar_RegisterVariable( &vr_fov );
+	Cvar_RegisterVariable( &vr_hud_scale );
+}
+
+/*
+==================
+V_SetStereo2D
+
+choose where 2D graphics (HUD, titles) are drawn:
+eye 0 is the left picture, eye 1 the right one, -1 is the whole screen
+==================
+*/
+static void V_SetStereo2D( int eye )
+{
+	if( eye < 0 )
+	{
+		memset( refState.stereo2d, 0, sizeof( refState.stereo2d ));
+	}
+	else
+	{
+		int half = refState.width / 2;
+		int w = half * bound( 0.3f, vr_hud_scale.value, 1.0f );
+		int h = (float)w * refState.height / refState.width;
+
+		refState.stereo2d[0] = eye * half + ( half - w ) / 2;
+		refState.stereo2d[1] = ( refState.height - h ) / 2;
+		refState.stereo2d[2] = w;
+		refState.stereo2d[3] = h;
+	}
+
+	ref.dllFuncs.R_Set2DMode( true );
 }
 
 /*
@@ -594,8 +625,26 @@ void V_PostRender( void )
 	if( cls.state == ca_active && cls.signon == SIGNONS && cls.scrshot_action != scrshot_mapshot )
 	{
 		SCR_TileClear();
-		CL_DrawHUD( CL_ACTIVE );
-		VGui_Paint();
+
+		if( vr_stereo.value && !UI_IsVisible( ))
+		{
+			int eye;
+
+			// draw the HUD once in each eye
+			for( eye = 0; eye < 2; eye++ )
+			{
+				V_SetStereo2D( eye );
+				CL_DrawHUD( CL_ACTIVE );
+				VGui_Paint();
+			}
+
+			V_SetStereo2D( -1 );
+		}
+		else
+		{
+			CL_DrawHUD( CL_ACTIVE );
+			VGui_Paint();
+		}
 	}
 
 	switch( cls.scrshot_action )
